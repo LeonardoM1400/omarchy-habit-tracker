@@ -57,6 +57,19 @@ function lastDays(today, count) {
   return out
 }
 
+// The `count` day keys shown in the panel, oldest first. Normally the last
+// `count` days ending today; with a start date, the window begins on that
+// date (so early on it runs into the future) until today passes the end of
+// it, then it rolls like usual.
+function windowDays(today, count, startKey) {
+  var start = addDays(today, -(count - 1))
+  var s = startKey ? parseKey(startKey) : null
+  if (s && s > start && s <= today) start = s
+  var out = []
+  for (var i = 0; i < count; i++) out.push(dateKey(addDays(start, i)))
+  return out
+}
+
 // ---------------------------------------------------------------- names
 
 // Habit names are matched case-insensitively and whitespace-insensitively,
@@ -397,6 +410,7 @@ if (typeof module !== "undefined") {
     parseKey: parseKey,
     addDays: addDays,
     lastDays: lastDays,
+    windowDays: windowDays,
     normName: normName,
     isDoneCell: isDoneCell,
     emptyModel: emptyModel,

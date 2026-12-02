@@ -27,6 +27,14 @@ BarWidget {
   property date today: new Date()
   readonly property string todayKey: Model.dateKey(root.today)
 
+  // Optional tracking start date ("YYYY-MM-DD"), e.g. in shell.json:
+  // { "id": "local.habit-tracker", "startDate": "2026-12-01" }.
+  // The panel never shows days before it.
+  readonly property string startKey: {
+    var s = String(root.setting("startDate", "") || "").trim()
+    return Model.parseKey(s) ? s : ""
+  }
+
   // Parsed file. Replaced wholesale on every load/write so bindings that
   // read it (isDone, streak, ...) re-evaluate.
   property var model: Model.emptyModel()
@@ -38,7 +46,14 @@ BarWidget {
 
   function isDone(habit, key) { return Model.isDone(root.model, key, habit) }
   function streak(habit) { return Model.streak(root.model, habit, root.today) }
-  function countRecent(habit) { return Model.countRecent(root.model, habit, root.today, Model.HISTORY_DAYS) }
+  // Days before startDate don't count.
+  function countRecent(habit) {
+    var keys = Model.windowDays(root.today, Model.HISTORY_DAYS, root.startKey)
+    var n = 0
+    for (var i = 0; i < keys.length && keys[i] <= root.todayKey; i++)
+      if (Model.isDone(root.model, keys[i], habit)) n++
+    return n
+  }
 
   function toggleHabit(habit, key) {
     if (!root.ready) return

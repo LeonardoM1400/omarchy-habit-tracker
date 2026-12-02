@@ -25,7 +25,10 @@ Panel {
 
   readonly property var habits: hostWidget ? hostWidget.habits : []
   readonly property date today: hostWidget ? hostWidget.today : new Date()
-  readonly property var days: Model.lastDays(root.today, Model.HISTORY_DAYS)
+  readonly property string startKey: hostWidget ? hostWidget.startKey : ""
+  readonly property var days: Model.windowDays(root.today, Model.HISTORY_DAYS, root.startKey)
+  readonly property int todayIndex: root.days.indexOf(Model.dateKey(root.today))
+  readonly property bool fromStart: root.startKey !== "" && root.days[0] === root.startKey
 
   readonly property color fg: root.bar ? root.bar.foreground : Color.foreground
   readonly property string fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
@@ -35,7 +38,7 @@ Panel {
 
   // Keyboard cursor; starts on today for the first habit.
   property int cursorRow: 0
-  property int cursorCol: Model.HISTORY_DAYS - 1
+  property int cursorCol: root.todayIndex
   property bool keyboardUsed: false
   // Hovered (or keyboard-selected) square, described in the footer.
   property string hoverHabit: ""
@@ -47,8 +50,10 @@ Panel {
   // (Hand-edit Habits.md if an older day really needs fixing.)
   readonly property int editableDays: 2
   function isEditable(key) {
-    return root.days.slice(-root.editableDays).indexOf(key) !== -1
+    var i = root.days.indexOf(key)
+    return i !== -1 && i <= root.todayIndex && i > root.todayIndex - root.editableDays
   }
+  function isFuture(key) { return root.days.indexOf(key) > root.todayIndex }
 
   function toggleDay(habit, key) {
     if (hostWidget && root.isEditable(key)) hostWidget.toggleHabit(habit, key)
@@ -59,6 +64,7 @@ Panel {
     var d = Model.parseKey(key)
     var label = key === Model.dateKey(root.today) ? "Today"
       : Qt.formatDate(d, "ddd d MMM")
+    if (root.isFuture(key)) return habit + " · " + label + " · upcoming"
     return habit + " · " + label + " · " + (root.isDone(habit, key) ? "done" : "not done")
       + (root.isEditable(key) ? "" : " · read-only")
   }
@@ -66,8 +72,8 @@ Panel {
   function moveCursor(dx, dy) {
     if (root.habits.length === 0) return
     root.keyboardUsed = true
-    root.cursorCol = Math.max(Model.HISTORY_DAYS - root.editableDays,
-      Math.min(Model.HISTORY_DAYS - 1, root.cursorCol + dx))
+    root.cursorCol = Math.max(Math.max(0, root.todayIndex - root.editableDays + 1),
+      Math.min(root.todayIndex, root.cursorCol + dx))
     root.cursorRow = Math.max(0, Math.min(root.habits.length - 1, root.cursorRow + dy))
     root.hoverHabit = root.habits[root.cursorRow]
     root.hoverKey = root.days[root.cursorCol]
@@ -82,7 +88,7 @@ Panel {
 
   function open() {
     root.cursorRow = 0
-    root.cursorCol = Model.HISTORY_DAYS - 1
+    root.cursorCol = root.todayIndex
     root.keyboardUsed = false
     root.hoverHabit = ""
     root.hoverKey = ""
@@ -164,9 +170,11 @@ Panel {
             }
 
             Text {
-              text: "Last " + Model.HISTORY_DAYS + " days · "
+              text: (root.fromStart
+                  ? "Day " + (root.todayIndex + 1) + " of " + Model.HISTORY_DAYS + " · "
+                  : "Last " + Model.HISTORY_DAYS + " days · ")
                 + Qt.formatDate(Model.parseKey(root.days[0]), "d MMM") + " – "
-                + Qt.formatDate(root.today, "d MMM yyyy")
+                + Qt.formatDate(Model.parseKey(root.days[root.days.length - 1]), "d MMM yyyy")
               color: Qt.darker(root.fg, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -266,8 +274,9 @@ Panel {
                     required property int index
 
                     readonly property bool done: root.isDone(habitRow.modelData, modelData)
-                    readonly property bool isToday: index === Model.HISTORY_DAYS - 1
-                    readonly property bool editable: index >= Model.HISTORY_DAYS - root.editableDays
+                    readonly property bool isToday: index === root.todayIndex
+                    readonly property bool future: index > root.todayIndex
+                    readonly property bool editable: !future && index > root.todayIndex - root.editableDays
                     readonly property bool hasCursor: root.keyboardUsed
                       && root.cursorRow === habitRow.index && root.cursorCol === index
 
@@ -276,7 +285,7 @@ Panel {
                     radius: Style.space(2)
                     color: done ? Color.accent : (editable && cellMouse.containsMouse ? Qt.alpha(root.fg, 0.12) : "transparent")
                     border.width: hasCursor ? Style.space(2) : (done ? 0 : Math.max(1, Style.spacing.hairline))
-                    border.color: hasCursor ? root.fg : Qt.alpha(root.fg, editable ? 0.8 : 0.3)
+                    border.color: hasCursor ? root.fg : Qt.alpha(root.fg, editable ? 0.8 : (future ? 0.12 : 0.3))
 
                     Behavior on color { ColorAnimation { duration: 120 } }
 
